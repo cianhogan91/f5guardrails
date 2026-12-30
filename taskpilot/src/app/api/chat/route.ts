@@ -2,14 +2,15 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getSessionUserId } from "@/lib/auth";
-import { taskInclude } from "@/lib/tasks";
+import { taskInclude, defaultCategoryId } from "@/lib/tasks";
 import { invalidateUser } from "@/lib/cache";
 import { aiAvailable, parseChatIntent } from "@/lib/ai";
 import { syncTaskBestEffort } from "@/lib/google";
+import { currentWorkspaceId } from "@/lib/workspace";
 
 const schema = z.object({
   message: z.string().min(1).max(2000),
-  section: z.enum(["WORK", "BUSINESS", "PERSONAL"]).optional(),
+  categoryId: z.string().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -28,24 +29,30 @@ export async function POST(req: NextRequest) {
   }
 
   const { message } = parsed.data;
-  const defaultSection = parsed.data.section ?? "WORK";
+  const workspaceId = await currentWorkspaceId(userId);
 
   await prisma.chatMessage.create({ data: { userId, role: "user", content: message } });
 
-  const tasks = await prisma.task.findMany({
-    where: { OR: [{ ownerId: userId }, { assigneeId: userId }], status: { not: "DONE" } },
-    select: { id: true, title: true, section: true },
+  const taskRows = await prisma.task.findMany({
+    where: { workspaceId, status: { not: "DONE" } },
+    select: { id: true, title: true, category: { select: { name: true } } },
     take: 50,
     orderBy: { createdAt: "desc" },
   });
-  const packages = await prisma.taskPackage.findMany({
-    where: { userId },
-    select: { id: true, name: true, section: true },
+  const tasks = taskRows.map((t) => ({ id: t.id, title: t.title, category: t.category?.name ?? "—" }));
+  const categories = await prisma.category.findMany({
+    where: { workspaceId },
+    orderBy: { order: "asc" },
+    select: { id: true, name: true },
   });
+  const chosenDefault =
+    parsed.data.categoryId && categories.some((c) => c.id === parsed.data.categoryId)
+      ? parsed.data.categoryId
+      : categories[0]?.id ?? (await defaultCategoryId(workspaceId));
 
   let intent;
   try {
-    intent = await parseChatIntent(message, { tasks, packages, defaultSection });
+    intent = await parseChatIntent(message, { tasks, categories, defaultCategoryId: chosenDefault });
   } catch (err) {
     return Response.json(
       { error: err instanceof Error ? err.message : "Could not understand that." },
@@ -57,16 +64,15 @@ export async function POST(req: NextRequest) {
   let updatedTask = null;
 
   if (intent.action === "create_task") {
-    // Only honor a package the AI chose if it belongs to the user and matches the task's section.
-    const chosen = intent.packageId
-      ? packages.find((p) => p.id === intent.packageId && p.section === intent.section)
-      : null;
+    // Honor the AI-chosen category only if it belongs to the user; else the default.
+    const catId =
+      intent.categoryId && categories.some((c) => c.id === intent.categoryId) ? intent.categoryId : chosenDefault;
     createdTask = await prisma.task.create({
       data: {
         title: intent.title.slice(0, 200),
         description: intent.description ?? "",
-        section: intent.section,
-        packageId: chosen?.id ?? null,
+        categoryId: catId,
+        workspaceId,
         ownerId: userId,
         dueDate: intent.dueDate ? new Date(intent.dueDate) : null,
         estimatedMinutes: intent.estimatedMinutes ?? null,

@@ -4,12 +4,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Send, Sparkles } from "lucide-react";
 import { Button, Input } from "@/components/ui";
-import { api, type Section } from "@/lib/api";
+import { api } from "@/lib/api";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
 /** Natural-language input: "add food shop tomorrow" / "mark washing 50% done". */
-export function ChatBox({ defaultSection = "WORK", onResult }: { defaultSection?: Section; onResult?: () => void }) {
+export function ChatBox({ defaultCategoryId, onResult }: { defaultCategoryId?: string; onResult?: () => void }) {
   const [message, setMessage] = useState("");
   const [log, setLog] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
@@ -23,7 +23,7 @@ export function ChatBox({ defaultSection = "WORK", onResult }: { defaultSection?
     try {
       const res = await api<{ reply: string }>("/api/chat", {
         method: "POST",
-        body: JSON.stringify({ message: text, section: defaultSection }),
+        body: JSON.stringify({ message: text, categoryId: defaultCategoryId }),
       });
       setLog((l) => [...l, { role: "assistant", content: res.reply }]);
       onResult?.();

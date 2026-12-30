@@ -1,31 +1,16 @@
-export type Section = "WORK" | "BUSINESS" | "PERSONAL";
-
-export const SECTIONS: Section[] = ["WORK", "BUSINESS", "PERSONAL"];
-
 export function cn(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");
 }
 
-export function sectionSlug(section: string): string {
-  return section.toLowerCase();
-}
-
-export function sectionFromSlug(slug: string): Section | null {
-  const up = slug.toUpperCase();
-  return (SECTIONS as string[]).includes(up) ? (up as Section) : null;
-}
-
-export function sectionLabel(section: string): string {
-  switch (section) {
-    case "WORK":
-      return "Work";
-    case "BUSINESS":
-      return "Business";
-    case "PERSONAL":
-      return "Personal";
-    default:
-      return section;
-  }
+/** URL-safe slug from a category name. */
+export function slugify(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "category"
+  );
 }
 
 export function minutesLabel(mins?: number | null): string {

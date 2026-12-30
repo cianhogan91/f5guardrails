@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CalendarClock, Timer } from "lucide-react";
 import { api, type Task } from "@/lib/api";
+import { usePoll } from "@/lib/usePoll";
 import { Card, CardContent } from "@/components/ui";
 import { TaskCard } from "@/components/TaskCard";
 import { ChatBox } from "@/components/ChatBox";
@@ -53,6 +54,7 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => load(), [load]);
+  usePoll(load); // keep in sync with other household members' devices
 
   const nothing = data && data.overdue.length === 0 && data.dueToday.length === 0 && data.activeTimers.length === 0;
 

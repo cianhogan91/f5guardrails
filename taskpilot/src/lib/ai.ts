@@ -74,7 +74,7 @@ export type GeneratedMilestone = { title: string; detail: string; estimatedMinut
 export async function generateMilestones(task: {
   title: string;
   description?: string;
-  section: string;
+  categoryName?: string;
 }): Promise<GeneratedMilestone[]> {
   const system = [
     "You are a planning assistant. Break a task into a short, ordered list of concrete milestones (steps) that complete it.",
@@ -82,7 +82,7 @@ export async function generateMilestones(task: {
     'Respond with ONLY a JSON array: [{"title": string, "detail": string, "estimatedMinutes": number}]. No prose.',
   ].join("\n");
   const user = [
-    `Section: ${task.section}`,
+    task.categoryName ? `Category: ${task.categoryName}` : "",
     `Task: ${task.title}`,
     task.description ? `Details: ${task.description}` : "",
     "Produce the milestone plan now.",
@@ -105,8 +105,7 @@ export type ChatIntent =
   | {
       action: "create_task";
       title: string;
-      section: "WORK" | "BUSINESS" | "PERSONAL";
-      packageId?: string | null;
+      categoryId?: string | null;
       description?: string;
       dueDate?: string | null;
       estimatedMinutes?: number | null;
@@ -124,34 +123,54 @@ export type ChatIntent =
 export async function parseChatIntent(
   message: string,
   context: {
-    tasks: { id: string; title: string; section: string }[];
-    packages: { id: string; name: string; section: string }[];
-    defaultSection: string;
+    tasks: { id: string; title: string; category: string }[];
+    categories: { id: string; name: string }[];
+    defaultCategoryId: string;
   },
 ): Promise<ChatIntent> {
   const system = [
     "You turn a user's message in a to-do app into one structured action.",
-    "Sections are WORK, BUSINESS, PERSONAL. Choose the best fit.",
     "If the user is adding something to do -> action 'create_task'.",
-    "For create_task, also pick the best matching package from the provided list for the chosen section, and return its id as 'packageId' (understand meaning, e.g. laundry/washing/dishes/cleaning belong to a 'House' package; errands/shopping to an 'Errands' package). If no package clearly fits, set packageId to null.",
+    "For create_task, pick the best-matching category from the provided list and return its id as 'categoryId' (understand meaning, e.g. laundry/washing/dishes/cleaning belong to a 'House' or 'Housework' category; a client proposal to 'Business'; a report to 'Work'). If none clearly fits, use the default category id.",
     "If they report progress on an existing task (match by title to the provided list) -> action 'update_progress' with that task's id. progress is 0-100.",
     "Otherwise -> action 'answer'.",
     "Always include a short friendly 'reply' (max 1 sentence) confirming what you did.",
     "dueDate must be ISO 8601 or null. Respond with ONLY one JSON object.",
   ].join("\n");
   const user = [
-    `Default section: ${context.defaultSection}`,
-    "Packages (id — name — section):",
-    context.packages.length
-      ? context.packages.map((p) => `${p.id} — ${p.name} — ${p.section}`).join("\n")
+    `Default category id: ${context.defaultCategoryId}`,
+    "Categories (id — name):",
+    context.categories.length
+      ? context.categories.map((c) => `${c.id} — ${c.name}`).join("\n")
       : "(none yet)",
-    "Existing tasks (id — title — section):",
+    "Existing tasks (id — title — category):",
     context.tasks.length
-      ? context.tasks.map((t) => `${t.id} — ${t.title} — ${t.section}`).join("\n")
+      ? context.tasks.map((t) => `${t.id} — ${t.title} — ${t.category}`).join("\n")
       : "(none yet)",
     `\nUser message: ${message}`,
   ].join("\n");
 
   const intent = await jsonCall<ChatIntent>(system, user, 1000, "low");
   return intent;
+}
+
+export type GeneratedTask = { title: string; estimatedMinutes: number };
+
+/** Suggest a practical starter set of tasks for a category name (e.g. "Housework"). */
+export async function generateTasksForCategory(categoryName: string): Promise<GeneratedTask[]> {
+  const system = [
+    "You are a planning assistant for a to-do app.",
+    "Given a category name, list the practical tasks someone typically needs to do for it.",
+    "Rules: 4 to 8 tasks. Each a short, concrete, actionable item. Estimate realistic minutes.",
+    'Respond with ONLY a JSON array: [{"title": string, "estimatedMinutes": number}]. No prose.',
+  ].join("\n");
+  const user = `Category: ${categoryName}\nList the starter tasks now.`;
+  const raw = await jsonCall<GeneratedTask[]>(system, user, 1200, "low");
+  return raw
+    .filter((t) => t && typeof t.title === "string")
+    .slice(0, 8)
+    .map((t) => ({
+      title: String(t.title).slice(0, 200),
+      estimatedMinutes: Number.isFinite(t.estimatedMinutes) ? Math.max(1, Math.round(t.estimatedMinutes)) : 20,
+    }));
 }

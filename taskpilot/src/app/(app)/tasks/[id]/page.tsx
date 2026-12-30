@@ -6,7 +6,6 @@ import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Check, RotateCcw, Trash2 } from "lucide-react";
 import { api, getTask, listUsers, patchTask, type MiniUser, type Priority, type Task } from "@/lib/api";
-import { sectionLabel } from "@/lib/utils";
 import { Badge, Button, Card, CardContent, Input, Label, Select, Textarea } from "@/components/ui";
 import { MilestoneList } from "@/components/MilestoneList";
 import { CountdownTimer } from "@/components/CountdownTimer";
@@ -63,7 +62,8 @@ export default function TaskDetailPage() {
     try {
       await api(`/api/tasks/${id}`, { method: "DELETE" });
       toast.success("Task deleted.");
-      router.push(`/sections/${(task?.section ?? "work").toLowerCase()}`);
+      window.dispatchEvent(new CustomEvent("tasks:changed"));
+      router.push(task?.category ? `/categories/${task.category.slug}` : "/");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not delete.");
     }
@@ -76,8 +76,11 @@ export default function TaskDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link href={`/sections/${task.section.toLowerCase()}`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-4 w-4" /> {sectionLabel(task.section)}
+      <Link
+        href={task.category ? `/categories/${task.category.slug}` : "/"}
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="h-4 w-4" /> {task.category?.name ?? "Back"}
       </Link>
 
       <div className="flex items-start justify-between gap-3">

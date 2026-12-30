@@ -1,25 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Briefcase, Building2, House, LogOut, Settings } from "lucide-react";
+import { LayoutDashboard, Briefcase, Building2, Shapes, Plus, LogOut, Settings } from "lucide-react";
 import { toast } from "sonner";
-import { api, getMe, patchTask, type MiniUser, type Section } from "@/lib/api";
+import { api, getMe, patchTask, listCategories, createCategory, type Category, type MiniUser } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-const NAV: { href: string; label: string; icon: typeof LayoutDashboard; section: Section | null }[] = [
-  { href: "/", label: "Today", icon: LayoutDashboard, section: null },
-  { href: "/sections/work", label: "Work", icon: Briefcase, section: "WORK" },
-  { href: "/sections/business", label: "Business", icon: Building2, section: "BUSINESS" },
-  { href: "/sections/personal", label: "Personal", icon: House, section: "PERSONAL" },
-];
+const TASK_DND_KEY = "text/taskId";
+
+function iconFor(slug: string): typeof LayoutDashboard {
+  if (slug === "work") return Briefcase;
+  if (slug === "business") return Building2;
+  return Shapes;
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<MiniUser | null>(null);
-  const [dropSection, setDropSection] = useState<string | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+
+  const loadCategories = useCallback(() => {
+    listCategories()
+      .then((r) => setCategories(r.categories))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     getMe()
@@ -27,18 +35,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .catch(() => router.push("/login"));
   }, [router]);
 
-  // Drop a dragged task onto a section link to move it there (clears its package).
-  async function handleDropSection(e: React.DragEvent, section: Section, label: string) {
+  useEffect(() => {
+    loadCategories();
+    const h = () => loadCategories();
+    window.addEventListener("categories:changed", h);
+    return () => window.removeEventListener("categories:changed", h);
+  }, [loadCategories]);
+
+  // Drop a dragged task onto a category to move it there.
+  async function handleDropCategory(e: React.DragEvent, categoryId: string, label: string) {
     e.preventDefault();
-    const id = e.dataTransfer.getData("text/taskId");
-    setDropSection(null);
+    const id = e.dataTransfer.getData(TASK_DND_KEY);
+    setDropTarget(null);
     if (!id) return;
     try {
-      await patchTask(id, { section, packageId: null });
+      await patchTask(id, { categoryId });
       toast.success(`Moved to ${label}`);
       window.dispatchEvent(new CustomEvent("tasks:changed"));
     } catch {
       toast.error("Could not move the task.");
+    }
+  }
+
+  async function newCategory() {
+    const name = window.prompt("New category (e.g. Housework, Fitness, Personal)");
+    if (!name?.trim()) return;
+    try {
+      const { category } = await createCategory(name.trim());
+      toast.success(`Created ${category.name}`);
+      loadCategories();
+      window.dispatchEvent(new CustomEvent("categories:changed"));
+      router.push(`/categories/${category.slug}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not create category.");
     }
   }
 
@@ -50,6 +79,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
+  const dndProps = (categoryId: string, slug: string, label: string) => ({
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      setDropTarget(slug);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropTarget((s) => (s === slug ? null : s));
+    },
+    onDrop: (e: React.DragEvent) => handleDropCategory(e, categoryId, label),
+  });
+
+  const mobileNav = categories.slice(0, 3);
+
   return (
     <div className="flex min-h-dvh">
       {/* Desktop sidebar */}
@@ -58,44 +101,46 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="text-lg font-semibold tracking-tight">TaskPilot</div>
           <div className="text-xs text-muted-foreground">AI task planner</div>
         </div>
-        <nav className="flex flex-1 flex-col gap-1">
-          {NAV.map((item) => {
-            const Icon = item.icon;
-            const dropActive = dropSection === item.href;
+        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
+          <Link
+            href="/"
+            className={cn(
+              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+              isActive("/") ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+          >
+            <LayoutDashboard className="h-4 w-4" /> Today
+          </Link>
+
+          {categories.map((c) => {
+            const Icon = iconFor(c.slug);
+            const href = `/categories/${c.slug}`;
+            const dropActive = dropTarget === c.slug;
             return (
               <Link
-                key={item.href}
-                href={item.href}
-                onDragOver={
-                  item.section
-                    ? (e) => {
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = "move";
-                        setDropSection(item.href);
-                      }
-                    : undefined
-                }
-                onDragLeave={
-                  item.section
-                    ? (e) => {
-                        if (!e.currentTarget.contains(e.relatedTarget as Node))
-                          setDropSection((s) => (s === item.href ? null : s));
-                      }
-                    : undefined
-                }
-                onDrop={item.section ? (e) => handleDropSection(e, item.section as Section, item.label) : undefined}
+                key={c.id}
+                href={href}
+                {...dndProps(c.id, c.slug, c.name)}
                 className={cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                  isActive(item.href) ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                  isActive(href) ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
                   dropActive && "bg-primary/10 text-primary ring-2 ring-inset ring-primary",
                 )}
               >
                 <Icon className="h-4 w-4" />
-                {item.label}
+                <span className="truncate">{c.name}</span>
               </Link>
             );
           })}
+
+          <button
+            onClick={newCategory}
+            className="mt-1 flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <Plus className="h-4 w-4" /> New category
+          </button>
         </nav>
+
         <div className="mt-auto border-t border-border pt-3">
           <Link
             href="/settings"
@@ -139,19 +184,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="fixed bottom-0 left-0 right-0 z-30 flex border-t border-border bg-card/95 backdrop-blur md:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        {NAV.map((item) => {
-          const Icon = item.icon;
+        <Link
+          href="/"
+          className={cn(
+            "flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
+            isActive("/") ? "text-primary" : "text-muted-foreground",
+          )}
+        >
+          <LayoutDashboard className="h-5 w-5" />
+          Today
+        </Link>
+        {mobileNav.map((c) => {
+          const Icon = iconFor(c.slug);
+          const href = `/categories/${c.slug}`;
           return (
             <Link
-              key={item.href}
-              href={item.href}
+              key={c.id}
+              href={href}
               className={cn(
                 "flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
-                isActive(item.href) ? "text-primary" : "text-muted-foreground",
+                isActive(href) ? "text-primary" : "text-muted-foreground",
               )}
             >
               <Icon className="h-5 w-5" />
-              {item.label}
+              <span className="max-w-full truncate px-1">{c.name}</span>
             </Link>
           );
         })}

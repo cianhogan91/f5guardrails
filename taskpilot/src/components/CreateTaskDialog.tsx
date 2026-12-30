@@ -4,49 +4,49 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, X } from "lucide-react";
 import { Button, Input, Label, Select, Textarea } from "@/components/ui";
-import { api, listPackages, listUsers, type MiniUser, type Pkg, type Section, type Task } from "@/lib/api";
+import { api, listCategories, listUsers, type Category, type MiniUser, type Task } from "@/lib/api";
 
 export function CreateTaskDialog({
-  defaultSection = "WORK",
+  defaultCategoryId,
   onCreated,
   label = "New task",
 }: {
-  defaultSection?: Section;
+  defaultCategoryId?: string;
   onCreated: (task: Task) => void;
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [section, setSection] = useState<Section>(defaultSection);
+  const [categoryId, setCategoryId] = useState(defaultCategoryId ?? "");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [due, setDue] = useState("");
   const [estimate, setEstimate] = useState("");
-  const [packageId, setPackageId] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
   const [withAI, setWithAI] = useState(true);
-  const [packages, setPackages] = useState<Pkg[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [users, setUsers] = useState<MiniUser[]>([]);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => setSection(defaultSection), [defaultSection]);
+  useEffect(() => {
+    if (defaultCategoryId) setCategoryId(defaultCategoryId);
+  }, [defaultCategoryId]);
 
   useEffect(() => {
     if (!open) return;
     listUsers().then((r) => setUsers(r.users)).catch(() => {});
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    listPackages(section).then((r) => setPackages(r.packages)).catch(() => {});
-    setPackageId("");
-  }, [open, section]);
+    listCategories()
+      .then((r) => {
+        setCategories(r.categories);
+        setCategoryId((cur) => cur || defaultCategoryId || r.categories[0]?.id || "");
+      })
+      .catch(() => {});
+  }, [open, defaultCategoryId]);
 
   function reset() {
     setTitle("");
     setDescription("");
     setDue("");
     setEstimate("");
-    setPackageId("");
     setAssigneeId("");
     setWithAI(true);
   }
@@ -61,8 +61,7 @@ export function CreateTaskDialog({
         body: JSON.stringify({
           title: title.trim(),
           description: description.trim() || undefined,
-          section,
-          packageId: packageId || null,
+          categoryId: categoryId || null,
           assigneeId: assigneeId || null,
           dueDate: due ? new Date(due).toISOString() : null,
           estimatedMinutes: estimate ? Number(estimate) : null,
@@ -105,26 +104,16 @@ export function CreateTaskDialog({
                 <Label htmlFor="t-desc">Details (optional)</Label>
                 <Textarea id="t-desc" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label htmlFor="t-section">Section</Label>
-                  <Select id="t-section" value={section} onChange={(e) => setSection(e.target.value as Section)}>
-                    <option value="WORK">Work</option>
-                    <option value="BUSINESS">Business</option>
-                    <option value="PERSONAL">Personal</option>
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="t-pkg">Package</Label>
-                  <Select id="t-pkg" value={packageId} onChange={(e) => setPackageId(e.target.value)}>
-                    <option value="">None</option>
-                    {packages.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
+              <div>
+                <Label htmlFor="t-cat">Category</Label>
+                <Select id="t-cat" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                  {categories.length === 0 && <option value="">(loading…)</option>}
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>

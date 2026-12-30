@@ -5,6 +5,7 @@ import { getSessionUserId } from "@/lib/auth";
 import { taskInclude, canAccessTask } from "@/lib/tasks";
 import { invalidateUser } from "@/lib/cache";
 import { syncTaskBestEffort, deleteTaskEvent } from "@/lib/google";
+import { currentWorkspaceId } from "@/lib/workspace";
 
 export async function GET(_req: NextRequest, ctx: RouteContext<"/api/tasks/[id]">) {
   const userId = await getSessionUserId();
@@ -27,7 +28,7 @@ const patchSchema = z.object({
   dueDate: z.string().datetime().nullable().optional(),
   estimatedMinutes: z.number().int().positive().max(100000).nullable().optional(),
   assigneeId: z.string().nullable().optional(),
-  packageId: z.string().nullable().optional(),
+  categoryId: z.string().nullable().optional(),
 });
 
 export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/tasks/[id]">) {
@@ -52,7 +53,16 @@ export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/tasks/[id]
   if (d.dueDate !== undefined) data.dueDate = d.dueDate ? new Date(d.dueDate) : null;
   if (d.estimatedMinutes !== undefined) data.estimatedMinutes = d.estimatedMinutes;
   if (d.assigneeId !== undefined) data.assigneeId = d.assigneeId;
-  if (d.packageId !== undefined) data.packageId = d.packageId;
+  if (d.categoryId !== undefined) {
+    // Only honor a category the user actually owns.
+    if (d.categoryId === null) {
+      data.categoryId = null;
+    } else {
+      const workspaceId = await currentWorkspaceId(userId);
+      const cat = await prisma.category.findFirst({ where: { id: d.categoryId, workspaceId }, select: { id: true } });
+      if (cat) data.categoryId = cat.id;
+    }
+  }
   // Keep status and percent consistent when one is set manually.
   if (d.progress !== undefined && d.status === undefined) {
     data.status = d.progress >= 100 ? "DONE" : d.progress > 0 ? "IN_PROGRESS" : "TODO";
@@ -69,10 +79,11 @@ export async function DELETE(_req: NextRequest, ctx: RouteContext<"/api/tasks/[i
   const userId = await getSessionUserId();
   if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
-  const task = await prisma.task.findUnique({ where: { id }, select: { ownerId: true, googleEventId: true } });
-  if (!task || task.ownerId !== userId) {
-    return Response.json({ error: "Only the owner can delete this task." }, { status: 403 });
+  if (!(await canAccessTask(id, userId))) {
+    return Response.json({ error: "Not found" }, { status: 404 });
   }
+  const task = await prisma.task.findUnique({ where: { id }, select: { ownerId: true, googleEventId: true } });
+  if (!task) return Response.json({ error: "Not found" }, { status: 404 });
   await prisma.task.delete({ where: { id } });
   await deleteTaskEvent(userId, task.googleEventId).catch(() => {});
   invalidateUser(userId);

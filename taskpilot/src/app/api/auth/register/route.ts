@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createSession, hashPassword } from "@/lib/auth";
+import { createWorkspaceForUser } from "@/lib/workspace";
 
 const schema = z.object({
   name: z.string().min(1).max(80),
@@ -28,24 +29,8 @@ export async function POST(req: NextRequest) {
     select: { id: true, name: true, email: true },
   });
 
-  // Seed a starter Personal "House" package so the app isn't empty on first login.
-  const house = await prisma.taskPackage.create({
-    data: { name: "House", section: "PERSONAL", userId: user.id },
-  });
-  const starter = [
-    { title: "Clean dishes", estimatedMinutes: 20 },
-    { title: "Food shop", estimatedMinutes: 45 },
-    { title: "Washing", estimatedMinutes: 90 },
-  ];
-  await prisma.task.createMany({
-    data: starter.map((t) => ({
-      title: t.title,
-      section: "PERSONAL" as const,
-      packageId: house.id,
-      ownerId: user.id,
-      estimatedMinutes: t.estimatedMinutes,
-    })),
-  });
+  // Every new account starts in its own workspace with the two built-in categories.
+  await createWorkspaceForUser(user.id, `${user.name}'s space`);
 
   await createSession(user.id);
   return Response.json({ user });

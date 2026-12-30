@@ -1,5 +1,7 @@
 import { google, calendar_v3 } from "googleapis";
 import { prisma } from "./db";
+import { defaultCategoryId } from "./tasks";
+import { currentWorkspaceId } from "./workspace";
 
 /**
  * Google Calendar two-way sync.
@@ -182,12 +184,14 @@ async function applyPulledEvent(userId: string, ev: calendar_v3.Schema$Event, re
     return;
   }
 
-  // External event we haven't seen: import as a task.
+  // External event we haven't seen: import as a task in the workspace's default category.
   if (!start || !ev.id) return;
+  const workspaceId = await currentWorkspaceId(userId);
   await prisma.task.create({
     data: {
       title: ev.summary || "(untitled event)",
-      section: "WORK",
+      categoryId: await defaultCategoryId(workspaceId),
+      workspaceId,
       ownerId: userId,
       dueDate: new Date(start),
       googleEventId: ev.id,

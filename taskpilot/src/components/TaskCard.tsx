@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Clock, Timer, User } from "lucide-react";
 import { Badge, Progress } from "@/components/ui";
 import { type Task } from "@/lib/api";
-import { sectionLabel, timeUntil } from "@/lib/utils";
+import { timeUntil } from "@/lib/utils";
 
 function statusBadge(task: Task) {
   if (task.status === "DONE") return <Badge variant="success">Done</Badge>;
@@ -30,8 +30,7 @@ export function TaskCard({ task }: { task: Task }) {
         <div className="min-w-0">
           <div className="truncate font-medium">{task.title}</div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            <span>{sectionLabel(task.section)}</span>
-            {task.package && <span>· {task.package.name}</span>}
+            {task.category && <span>{task.category.name}</span>}
             {task.assignee && (
               <span className="inline-flex items-center gap-1">
                 · <User className="h-3 w-3" /> {task.assignee.name}

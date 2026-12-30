@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { Button, Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui";
 import { DeviceCalendarCard } from "@/components/DeviceCalendarCard";
+import { HouseholdCard } from "@/components/HouseholdCard";
 
 type GoogleStatus = { enabled: boolean; connected: boolean; email: string | null };
 type SyncResult = { pushed: number; updated: number; created: number; unlinked: number };
@@ -81,8 +82,10 @@ function SettingsInner() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">Connections and integrations</p>
+        <p className="text-sm text-muted-foreground">Household, connections and integrations</p>
       </div>
+
+      <HouseholdCard />
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-3">

@@ -17,14 +17,17 @@ export async function POST(_req: NextRequest, ctx: RouteContext<"/api/tasks/[id]
     );
   }
 
-  const task = await prisma.task.findUnique({ where: { id } });
+  const task = await prisma.task.findUnique({
+    where: { id },
+    include: { category: { select: { name: true } } },
+  });
   if (!task) return Response.json({ error: "Not found" }, { status: 404 });
 
   try {
     const milestones = await generateMilestones({
       title: task.title,
       description: task.description,
-      section: task.section,
+      categoryName: task.category?.name,
     });
     if (!milestones.length) {
       return Response.json({ error: "No milestones were suggested." }, { status: 422 });
