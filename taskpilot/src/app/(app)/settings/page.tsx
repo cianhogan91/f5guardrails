@@ -109,10 +109,37 @@ function SettingsInner() {
           {!status && <p className="text-sm text-muted-foreground">Loading…</p>}
 
           {status && !status.enabled && (
-            <p className="text-sm text-amber-600 dark:text-amber-400">
-              The server is missing Google credentials (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET /
-              GOOGLE_REDIRECT_URI). Add them to enable calendar sync.
-            </p>
+            <div className="space-y-2 text-sm">
+              <p className="text-amber-600 dark:text-amber-400">
+                OAuth sync is built in — it switches on once the server has a Google OAuth client.
+                To enable it:
+              </p>
+              <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+                <li>
+                  In{" "}
+                  <a
+                    className="underline"
+                    href="https://console.cloud.google.com/apis/credentials"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Google Cloud Console
+                  </a>
+                  , enable the Google Calendar API and create an OAuth client (type: Web application).
+                </li>
+                <li>
+                  Set its redirect URI to <code>{"<your-app-url>"}/api/google/callback</code>.
+                </li>
+                <li>
+                  Add <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, and{" "}
+                  <code>GOOGLE_REDIRECT_URI</code> to your environment (see README), then restart.
+                </li>
+              </ol>
+              <p className="text-muted-foreground">
+                The <span className="font-medium">Connect Google Calendar</span> button appears here
+                automatically once they&apos;re set.
+              </p>
+            </div>
           )}
 
           {status?.enabled && status.connected && (
